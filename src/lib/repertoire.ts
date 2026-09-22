@@ -2,8 +2,16 @@ import { BLUES, type BluesLesson, type TabNote } from "./blues";
 
 // Voicings are picked one string at a time; these are study arrangements,
 // not a claim to transcribe the recording's rhythm, bends or full guitar part.
-type Position = [number, number, number?];
-const voicings: Record<string, Position[]> = {
+export type Position = [number, number, number?];
+export const voicings: Record<string, Position[]> = {
+  G: [
+    [6, 3, 2],
+    [5, 2, 1],
+    [4, 0],
+    [3, 0],
+    [2, 0],
+    [1, 3, 3],
+  ],
   A: [
     [5, 0],
     [4, 2, 1],
@@ -249,6 +257,30 @@ function song(
   });
   return {
     ...meta,
+    subtitle: `${meta.artist} · ${meta.arrangement}`,
+    notes,
+    sections,
+  };
+}
+
+export function chordLesson(
+  meta: Omit<BluesLesson, "notes" | "sections" | "subtitle">,
+  parts: Part[],
+): BluesLesson {
+  const notes: TabNote[] = [];
+  let bar = 0;
+  const sections = parts.map((p) => {
+    const start = notes.length;
+    for (const chord of p.chords) {
+      if (!voicings[chord]) throw new Error(`Missing voicing: ${chord}`);
+      bar++;
+      notes.push({ string: 6, fret: 0, finger: 0, chord, bar, beats: 4 });
+    }
+    return { title: p.title, start, end: notes.length - 1 };
+  });
+  return {
+    ...meta,
+    kind: "Acordes",
     subtitle: `${meta.artist} · ${meta.arrangement}`,
     notes,
     sections,
@@ -892,7 +924,31 @@ export const SONGS: BluesLesson[] = [
     ],
   ),
 ];
+export const CHORD_SONGS: BluesLesson[] = [
+  chordLesson(
+    {
+      id: "primeiros-acordes",
+      title: "Meus Primeiros Acordes",
+      artist: "Exercício Prático",
+      key: "Sol",
+      source: publicDomain,
+      tip: "Treine a transição entre Sol (G), Dó (C) e Ré (D). Bata nas cordas usando o polegar ou uma palheta, tentando tocar o acorde inteiro de uma vez.",
+      level: "Primeiros passos",
+      meter: "4/4",
+    },
+    [
+      part("Aquecimento Sol", "G G G G"),
+      part("Aquecimento Dó", "C C C C"),
+      part("Aquecimento Ré", "D D D D"),
+      part("Transição 1", "G G C C G G C C"),
+      part("Transição 2", "G G D D G G D D"),
+      part("Música Completa", "G G C D G G C D G G C D G C G G"),
+    ],
+  ),
+];
+
 export const LESSONS = [
+  ...CHORD_SONGS,
   ...BEGINNER_SONGS,
   ...BLUES_SONGS,
   ...BLUES,

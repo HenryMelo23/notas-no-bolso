@@ -31,7 +31,7 @@ export type BluesLesson = {
   bpm?: number;
   meter?: "3/4" | "4/4";
   level?: "Primeiros passos" | "Fácil" | "Intermediário";
-  kind?: "Melodia" | "Dedilhado" | "Blues";
+  kind?: "Melodia" | "Dedilhado" | "Blues" | "Acordes";
   sections?: { title: string; start: number; end: number }[];
 };
 const base =

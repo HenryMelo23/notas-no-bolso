@@ -21,8 +21,8 @@ export class PluckOnsetGate {
       // A ringing bass can keep the absolute novelty floor above 0.06. Wait
       // for a relative valley, then require a new rise before another onset.
       if (
-        now - this.onsetAt > 125 &&
-        novelty <= Math.max(0.06, this.peak * 0.72)
+        now - this.onsetAt > 95 &&
+        novelty <= Math.max(0.06, this.peak * 0.65)
       ) {
         this.armed = true;
         this.floor = novelty;
@@ -30,9 +30,9 @@ export class PluckOnsetGate {
     }
     if (
       !this.armed ||
-      novelty <= Math.max(0.08, this.floor * 1.28) ||
+      novelty <= Math.max(0.08, this.floor * 1.35) ||
       fluxLevel <= 0.00012 ||
-      now - this.onsetAt <= 125
+      now - this.onsetAt <= 95
     )
       return false;
     this.onsetAt = now;
@@ -63,7 +63,7 @@ export class PracticeDetector {
   constructor(private size = 8192) {
     this.fft = new FFT(size);
     this.detector = PitchDetector.forFloat32Array(size / 2);
-    this.detector.clarityThreshold = 0.99;
+    this.detector.clarityThreshold = 0.70;
     this.spectrum = this.fft.createComplexArray();
     this.inverse = this.fft.createComplexArray();
     this.window = Float32Array.from(
@@ -136,7 +136,7 @@ export class PracticeDetector {
       this.spectrum[2 * k] *= gain;
       this.spectrum[2 * k + 1] *= gain;
     }
-    if (now - this.onsetAt > 600) return { pitch: null, onset: this.onset };
+    if (now - this.onsetAt > 3500) return { pitch: null, onset: this.onset };
     const spectral = this.spectralPitch(sampleRate);
     this.fft.completeSpectrum(this.spectrum);
     this.fft.inverseTransform(this.inverse, this.spectrum);

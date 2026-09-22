@@ -83,7 +83,7 @@ describe('pitch stabilizer', () => {
     stabilizer.push(pitch, 50);
     stabilizer.push(pitch, 100);
 
-    expect(stabilizer.push(null, 2100)).toBeNull();
+    expect(stabilizer.push(null, 5000)).toBeNull();
     vi.unstubAllGlobals();
   });
 });

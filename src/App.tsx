@@ -37,7 +37,8 @@ import {
   possiblePositions,
   type BluesLesson,
 } from "./lib/blues";
-import { LESSONS, lessonSections } from "./lib/repertoire";
+import { LESSONS, lessonSections, voicings } from "./lib/repertoire";
+import { ChordBox } from "./ChordBox";
 import { CURRICULUM_MODULES, type CourseModule } from "./lib/curriculum";
 import { LessonFollower, type FollowResult } from "./lib/lessonFollower";
 import { useTuner } from "./hooks/useTuner";
@@ -138,6 +139,7 @@ export function App() {
   const [lessonId, setLessonId] = useState(LESSONS[0].id);
   const [session, setSession] = useState(initialSession);
   const sessionRef = useRef(session);
+  const [combo, setCombo] = useState(0);
   const [running, setRunning] = useState(false);
   const [help, setHelp] = useState<"tab" | "lesson" | "audio" | null>(null);
   const [device, setDevice] = useState("");
@@ -192,8 +194,7 @@ export function App() {
     midiFrequency(STRINGS[tuningString - 1], reference) * 2 ** (offset / 1200);
   const fresh =
     tuner.pitch &&
-    !tuner.pitch.held &&
-    tuner.pitch.clarity >= 0.88 &&
+    tuner.pitch.clarity >= 0.70 &&
     !tuning.waitingNext &&
     !tuning.complete;
   const cents = tuner.pitch
@@ -268,6 +269,7 @@ export function App() {
     follower.current.reset();
     publish({ ...initialSession(), index });
     setLaps(0);
+    setCombo(0);
   }
   function selectLesson(id: string) {
     reset(0);
@@ -453,12 +455,16 @@ export function App() {
     )
       return;
     const before = sessionRef.current;
+    const currentTabNote = lesson.notes[before.index];
+    const isChordStep = lesson.kind === "Acordes" || (lesson.kind !== "Dedilhado" && Boolean(currentTabNote?.beats && currentTabNote?.beats >= 2));
     const result = follower.current.push(
       tuner.practicePitch,
-      noteMidi(lesson.notes[before.index]),
+      noteMidi(currentTabNote),
       tuner.at,
       reference,
       tuner.practiceOnset,
+      currentTabNote?.chord,
+      isChordStep,
     );
     const reachedEnd = result.advance && before.index === range.end;
     const complete = reachedEnd && !loop;
@@ -469,6 +475,8 @@ export function App() {
           ? before.index + 1
           : before.index;
     publish({ ...result, index, complete });
+    if (result.advance) setCombo((c) => c + 1);
+    else if (result.feedback === "wrong") setCombo(0);
     if (reachedEnd) setLaps((old) => old + 1);
     if (result.advance && fullRange) {
       const value = reachedEnd
@@ -959,59 +967,65 @@ export function App() {
                     <Volume2 size={19} />
                   </button>
                 </div>
-                <div className="instruction-number">
-                  <strong>
-                    {current.string}
-                    <small>ª</small>
-                  </strong>
-                  <div>
-                    corda<span>{STRING_NAMES[current.string - 1]}</span>
-                  </div>
-                </div>
-                <dl className="finger-directions">
-                  <div>
-                    <dt>Casa</dt>
-                    <dd>{current.fret === 0 ? "0 · solta" : current.fret}</dd>
-                  </div>
-                  <div>
-                    <dt>Dedo</dt>
-                    <dd>
-                      {current.fret === 0
-                        ? "Nenhum"
-                        : `${current.finger} · ${FINGERS[current.finger]}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Som esperado</dt>
-                    <dd>{pitchLabel(noteMidi(current))}</dd>
-                  </div>
-                  <div>
-                    <dt>Duração</dt>
-                    <dd>{beatLabel(current.beats)}</dd>
-                  </div>
-                </dl>
-                <div
-                  className="mini-neck"
-                  aria-label="Posição do dedo no braço"
-                >
-                  {[1, 2, 3, 4, 5, 6].map((s) => (
-                    <div key={s}>
-                      <small>{s}</small>
-                      {neckFrets.map((f) => (
-                        <span key={f}>
-                          {s === current.string && f === current.fret ? (
-                            <b>{current.finger || "○"}</b>
-                          ) : null}
-                        </span>
-                      ))}
+                {lesson.kind === "Acordes" || (lesson.kind !== "Dedilhado" && Boolean(current?.beats && current?.beats >= 2)) ? (
+                  <ChordBox chord={current?.chord || ""} positions={voicings[current?.chord || ""] || []} />
+                ) : (
+                  <>
+                    <div className="instruction-number">
+                      <strong>
+                        {current.string}
+                        <small>ª</small>
+                      </strong>
+                      <div>
+                        corda<span>{STRING_NAMES[current.string - 1]}</span>
+                      </div>
                     </div>
-                  ))}
-                  <footer>
-                    {neckFrets.map((f) => (
-                      <span key={f}>{f === 0 ? "solta" : f}</span>
-                    ))}
-                  </footer>
-                </div>
+                    <dl className="finger-directions">
+                      <div>
+                        <dt>Casa</dt>
+                        <dd>{current.fret === 0 ? "0 · solta" : current.fret}</dd>
+                      </div>
+                      <div>
+                        <dt>Dedo</dt>
+                        <dd>
+                          {current.fret === 0
+                            ? "Nenhum"
+                            : `${current.finger} · ${FINGERS[current.finger]}`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Som esperado</dt>
+                        <dd>{pitchLabel(noteMidi(current))}</dd>
+                      </div>
+                      <div>
+                        <dt>Duração</dt>
+                        <dd>{beatLabel(current.beats)}</dd>
+                      </div>
+                    </dl>
+                    <div
+                      className="mini-neck"
+                      aria-label="Posição do dedo no braço"
+                    >
+                      {[1, 2, 3, 4, 5, 6].map((s) => (
+                        <div key={s}>
+                          <small>{s}</small>
+                          {neckFrets.map((f) => (
+                            <span key={f}>
+                              {s === current.string && f === current.fret ? (
+                                <b>{current.finger || "○"}</b>
+                              ) : null}
+                            </span>
+                          ))}
+                        </div>
+                      ))}
+                      <footer>
+                        {neckFrets.map((f) => (
+                          <span key={f}>{f === 0 ? "solta" : f}</span>
+                        ))}
+                      </footer>
+                    </div>
+                  </>
+                )}
                 <button
                   className="text-button"
                   onClick={() => setHelp("lesson")}
@@ -1029,7 +1043,10 @@ export function App() {
                   alt="Mascote violão do Notas no Bolso"
                 />
                 <div className="buddy-bubble" role="status" aria-live="polite">
-                  <strong>Bluesinho</strong>
+                  <strong>
+                    Bluesinho
+                    {combo > 1 && <span style={{ color: "var(--primary-color, #d44638)", marginLeft: "0.5rem" }}>· {combo} acertos seguidos! 🔥</span>}
+                  </strong>
                   <span>{buddyPracticeMessage}</span>
                 </div>
               </div>

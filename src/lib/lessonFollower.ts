@@ -1,5 +1,6 @@
 import type { PitchResult } from "./pitch";
 import { midiFrequency } from "./blues";
+import { chordToneNames } from "./chords";
 
 export type Feedback =
   "waiting" | "listening" | "correct" | "sustain" | "wrong" | "intonation";
@@ -9,6 +10,8 @@ export type FollowResult = {
   midi: number | null;
   cents: number;
 };
+
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 // Only new audio observations enter this state machine. Rendering and animation never advance a lesson.
 export class LessonFollower {
@@ -41,6 +44,8 @@ export class LessonFollower {
     now: number,
     reference = 440,
     onset?: number,
+    chord?: string,
+    isChordStep = false,
   ): FollowResult {
     const result = (
       feedback: Feedback,
@@ -57,7 +62,7 @@ export class LessonFollower {
         this.rearmed = true;
       }
     }
-    if (!pitch || pitch.clarity < (onset === undefined ? 0.88 : 0.75)) {
+    if (!pitch || pitch.clarity < (onset === undefined ? 0.70 : 0.75)) {
       this.candidate = null;
       this.silenceAt ??= now;
       if (now - this.silenceAt >= 140) this.rearmed = true;
@@ -73,7 +78,15 @@ export class LessonFollower {
     const midi = Math.round(69 + 12 * Math.log2(pitch.frequency / reference));
     const cents =
       1200 * Math.log2(pitch.frequency / midiFrequency(target, reference));
-    if (onset === undefined && attack && midi === target) {
+
+    const noteName = NOTE_NAMES[((midi % 12) + 12) % 12];
+    const targetName = NOTE_NAMES[((target % 12) + 12) % 12];
+    const tones = (isChordStep && chord) ? chordToneNames(chord) : [];
+    const isChordMatch = tones.length > 0 && tones.includes(noteName);
+    const isOctaveMatch = noteName === targetName;
+    const isTargetMatch = midi === target || (isChordStep && (isOctaveMatch || isChordMatch));
+
+    if (onset === undefined && attack && isTargetMatch) {
       this.rearmed = true;
       this.candidate = null;
     }
@@ -91,7 +104,7 @@ export class LessonFollower {
           [1200, 1901.955, -1200].some(
             (h) => Math.abs(relativeCents - h) < 30,
           ));
-      if (onset === undefined && midi !== target && isTail) {
+      if (onset === undefined && !isTargetMatch && isTail) {
         this.candidate = null;
         return result("sustain", oldMidi, cents);
       }
@@ -104,13 +117,13 @@ export class LessonFollower {
       this.candidate = midi;
       this.candidateAt = now;
     }
-    if (
-      now - this.candidateAt <
-      (midi === target ? (onset === undefined ? 110 : 0) : 180)
-    )
+    const candidateHold = isTargetMatch
+      ? (onset === undefined ? 105 : 0)
+      : 180;
+    if (now - this.candidateAt < candidateHold)
       return result("listening", midi, cents);
-    if (midi !== target) return result("wrong", midi, cents);
-    if (Math.abs(cents) > 25) return result("intonation", midi, cents);
+    if (!isTargetMatch) return result("wrong", midi, cents);
+    if (Math.abs(cents) > 25 && !isChordMatch) return result("intonation", midi, cents);
     this.accepted = midi;
     this.consumedOnset = onset;
     this.acceptedAt = now;

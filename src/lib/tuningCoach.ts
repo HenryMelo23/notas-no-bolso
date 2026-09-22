@@ -49,7 +49,7 @@ export class TuningCoach {
     offset = 0,
   ): TuningState {
     if (this.checked.size === 6) return this.snapshot();
-    if (!pitch || pitch.clarity < 0.88) {
+    if (!pitch || pitch.clarity < 0.70) {
       this.centeredAt = null;
       this.candidate = null;
       return this.snapshot();

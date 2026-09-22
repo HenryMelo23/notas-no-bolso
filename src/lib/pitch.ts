@@ -25,7 +25,7 @@ export function detectPitch(
     detector = PitchDetector.forFloat32Array(buffer.length);
     // Near-1 MPM thresholds can prefer a slow amplitude envelope over the
     // first periodic peak of a naturally decaying guitar string.
-    detector.clarityThreshold = 0.85;
+    detector.clarityThreshold = 0.70;
     centered = new Float32Array(buffer.length);
     analysisWindow = Float32Array.from(
       { length: buffer.length },
@@ -39,20 +39,20 @@ export function detectPitch(
   mean /= buffer.length;
   for (let i = 0; i < buffer.length; i++) centered[i] = buffer[i] - mean;
   const rms = calculateRms(centered);
-  if (!Number.isFinite(rms) || rms < 0.00015) return null;
+  if (!Number.isFinite(rms) || rms < 0.00008) return null;
   const [frequency, clarity] = detector.findPitch(centered, sampleRate);
   if (
     !Number.isFinite(frequency) ||
     frequency < 65 ||
     frequency > 1400 ||
-    clarity < 0.88
+    clarity < 0.70
   )
     return null;
   let fundamental = recoverSubharmonic(centered, sampleRate, frequency);
   if (fundamental !== frequency && detector) {
     detector.clarityThreshold = 0.99;
     const [strictFrequency] = detector.findPitch(centered, sampleRate);
-    detector.clarityThreshold = 0.85;
+    detector.clarityThreshold = 0.72;
     if (
       strictFrequency >= 65 &&
       Math.abs(1200 * Math.log2(strictFrequency / frequency)) <= 80

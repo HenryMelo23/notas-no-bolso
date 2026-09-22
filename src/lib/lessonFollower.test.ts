@@ -165,4 +165,16 @@ describe("blues audio smoke", () => {
         expect(noteMidi(note)).toBe(STRINGS[note.string - 1] + note.fret);
       }
   });
+  it("accepts any valid chord tone or octave when a chord is specified", () => {
+    const follower = new LessonFollower();
+    // Target is C4 (MIDI 60), chord is "C" (tones: C, E, G).
+    // Pitch is G3 (MIDI 55, pitch class G).
+    const toneG = { frequency: midiFrequency(55), rms: 0.1, clarity: 0.85 };
+    let result;
+    for (let i = 0; i < 4; i++) {
+      result = follower.push(toneG, 60, i * 50, 440, undefined, "C", true);
+    }
+    expect(result!.advance).toBe(true);
+    expect(result!.feedback).toBe("correct");
+  });
 });
