@@ -12,7 +12,7 @@ import { detectPitch } from "./pitch";
 describe("repertoire integrity", () => {
   it("has contiguous, selectable sections and playable finger positions for all nine songs", () => {
     expect(SONGS).toHaveLength(9);
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(26);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(28);
     for (const lesson of SONGS) {
       expect(lesson.youtube).toMatch(
         /^https:\/\/www.youtube.com\/watch\?v=[\w-]{11}$/,
