@@ -48,9 +48,22 @@ import { TuningCoach } from "./lib/tuningCoach";
 
 type View = "practice" | "library" | "tuner" | "modules";
 type Session = FollowResult & { index: number; complete: boolean };
+const beatFractions: [beats: number, short: string][] = [
+  [1 / 6, "1/6"],
+  [0.25, "1/4"],
+  [1 / 3, "1/3"],
+  [0.5, "1/2"],
+  [0.75, "3/4"],
+];
+const beatShortLabel = (beats = 1) =>
+  beatFractions.find(([value]) => Math.abs(value - beats) < 0.001)?.[1] ??
+  String(beats).replace(".", ",");
 const beatLabel = (beats = 1) =>
-  beats === 0.5 ? "meio tempo" : `${beats} ${beats === 1 ? "tempo" : "tempos"}`;
-const beatShortLabel = (beats = 1) => (beats === 0.5 ? "1/2" : String(beats));
+  beats === 0.5
+    ? "meio tempo"
+    : beats < 1
+      ? `${beatShortLabel(beats)} de tempo`
+      : `${beatShortLabel(beats)} ${beats === 1 ? "tempo" : "tempos"}`;
 const initialSession = (): Session => ({
   index: 0,
   complete: false,
@@ -1155,16 +1168,18 @@ export function App() {
                     Praticar <ArrowRight size={18} />
                   </button>
                   <div className="library-links">
-                    <a
-                      href={item.source}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={pauseForRecording}
-                    >
-                      {item.artist
-                        ? "Cifra de referência"
-                        : "Referência didática"}
-                    </a>
+                    {item.source && (
+                      <a
+                        href={item.source}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={pauseForRecording}
+                      >
+                        {item.artist
+                          ? "Cifra de referência"
+                          : "Referência didática"}
+                      </a>
+                    )}
                     {item.youtube && (
                       <a
                         href={item.youtube}
@@ -1688,13 +1703,22 @@ function HelpDialog({
                 "Afinação padrão: E A D G B E. Dedilhe uma corda por vez; o exercício avalia notas individuais."}
             </p>
           )}
-          <p>
-            Arranjo didático próprio, com notas separadas para praticar. Não é
-            uma transcrição de gravação comercial.
-          </p>
-          <a href={lesson.source} target="_blank" rel="noreferrer">
-            Abrir referência didática
-          </a>
+          {lesson.source ? (
+            <>
+              <p>
+                Arranjo didático próprio, com notas separadas para praticar. Não é
+                uma transcrição de gravação comercial.
+              </p>
+              <a href={lesson.source} target="_blank" rel="noreferrer">
+                Abrir referência didática
+              </a>
+            </>
+          ) : (
+            <p>
+              Transcrição feita a partir do áudio, sem partitura oficial. Confie
+              no seu ouvido se alguma nota soar diferente.
+            </p>
+          )}
         </>
       ) : (
         <>

@@ -1,4 +1,5 @@
 import { BLUES, type BluesLesson, type TabNote } from "./blues";
+import { TRANSCRIPTIONS } from "./transcriptions";
 
 // Voicings are picked one string at a time; these are study arrangements,
 // not a claim to transcribe the recording's rhythm, bends or full guitar part.
@@ -953,6 +954,7 @@ export const LESSONS = [
   ...BLUES_SONGS,
   ...BLUES,
   ...SONGS,
+  ...TRANSCRIPTIONS,
 ];
 export function lessonSections(lesson: BluesLesson) {
   return (

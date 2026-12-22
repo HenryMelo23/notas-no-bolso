@@ -21,7 +21,7 @@ export type BluesLesson = {
   subtitle: string;
   key: string;
   tip: string;
-  source: string;
+  source?: string;
   notes: TabNote[];
   artist?: string;
   arrangement?: string;
@@ -30,7 +30,7 @@ export type BluesLesson = {
   recording?: string;
   bpm?: number;
   meter?: "3/4" | "4/4";
-  level?: "Primeiros passos" | "Fácil" | "Intermediário";
+  level?: "Primeiros passos" | "Fácil" | "Intermediário" | "Avançado";
   kind?: "Melodia" | "Dedilhado" | "Blues" | "Acordes";
   sections?: { title: string; start: number; end: number }[];
 };
