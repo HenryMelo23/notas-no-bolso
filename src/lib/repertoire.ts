@@ -1,4 +1,9 @@
-import { BLUES, type BluesLesson, type TabNote } from "./blues";
+import {
+  BLUES,
+  type BluesLesson,
+  type TabNote,
+  type Technique,
+} from "./blues";
 
 // Voicings are picked one string at a time; these are study arrangements,
 // not a claim to transcribe the recording's rhythm, bends or full guitar part.
@@ -286,7 +291,12 @@ export function chordLesson(
     sections,
   };
 }
-type MelodyEvent = number | [midi: number, beats: number];
+// A ligature is written on the note it arrives at, because that is the note
+// the fretting hand sounds without a new pluck.
+type MelodyEvent =
+  | number
+  | [midi: number, beats: number]
+  | [midi: number, beats: number, technique: Technique];
 type MelodyPhrase = {
   title: string;
   chord: string;
@@ -319,11 +329,24 @@ function beginnerSong(
   const sections = phrases.map((phrase) => {
     const start = notes.length;
     for (const event of phrase.events) {
-      const [midi, beats] = Array.isArray(event) ? event : [event, 1];
+      const tuple: [number, number?, Technique?] = Array.isArray(event)
+        ? event
+        : [event];
+      const midi = tuple[0];
+      const beats = tuple[1] ?? 1;
+      const technique = tuple[2];
       const position = firstPosition[midi];
       if (!position) throw new Error(`Missing beginner position: ${midi}`);
       const [string, fret, finger] = position;
-      notes.push({ string, fret, finger: finger ?? 0, chord: phrase.chord, bar, beats });
+      notes.push({
+        string,
+        fret,
+        finger: finger ?? 0,
+        chord: phrase.chord,
+        bar,
+        beats,
+        ...(technique ? { technique } : {}),
+      });
       beat += beats;
       while (beat >= beatsPerBar - 0.001) {
         beat -= beatsPerBar;
@@ -604,6 +627,71 @@ export const BLUES_SONGS: BluesLesson[] = [
       bluesBar("10 · Ré", "D7", melody([D4, 0.5], [A3, 0.5], [D4, 0.5], [C4, 0.5], [E4, 0.5], [D4, 0.5], [C4, 0.5], [A3, 0.5])),
       bluesBar("11 · Lá", "A7", aShuffle),
       bluesBar("12 · Volta", "E7", eShuffle),
+    ],
+  ),
+  song(
+    {
+      id: "solo-blues-iniciante",
+      title: "Solo de blues iniciante",
+      artist: "Composição didática Notas no Bolso",
+      key: "Mi",
+      arrangement: "Solo de 12 compassos em primeira posição",
+      source: "https://www.justinguitar.com/modules/essential-blues-lead-guitar",
+      youtube: bluesBackingTrack,
+      recording: "Backing track em E7 · A7 · B7",
+      bpm: 76,
+      meter: "4/4",
+      level: "Fácil",
+      kind: "Blues",
+      tip: "Solo de 12 compassos com a escala de blues de Mi, entre as casas 0 e 3. Toque uma nota por tempo, devagar, e ouça cada frase antes de responder. Não há bends nem ligados neste estudo: a ideia é aprender onde estão as notas e como o blues respira.",
+    },
+    [
+      { title: "1 · Mi", chords: ["E7"], melody: [[6, 0], [6, 3], [5, 0], [5, 1]] },
+      { title: "2 · Mi", chords: ["E7"], melody: [[5, 2], [5, 0], [4, 2], [4, 0]] },
+      { title: "3 · Mi", chords: ["E7"], melody: [[4, 0], [3, 2], [3, 3], [4, 2]] },
+      { title: "4 · Mi", chords: ["E7"], melody: [[6, 3], [5, 1], [5, 2], [6, 0]] },
+      { title: "5 · Lá", chords: ["A7"], melody: [[5, 0], [5, 1], [5, 2], [5, 3]] },
+      { title: "6 · Lá", chords: ["A7"], melody: [[4, 2], [3, 2], [3, 0], [5, 0]] },
+      { title: "7 · Mi", chords: ["E7"], melody: [[6, 3], [6, 0], [4, 0], [4, 2]] },
+      { title: "8 · Mi", chords: ["E7"], melody: [[5, 2], [5, 1], [5, 0], [6, 0]] },
+      { title: "9 · Si", chords: ["B7"], melody: [[5, 2], [4, 4], [3, 4], [3, 2]] },
+      { title: "10 · Lá", chords: ["A7"], melody: [[3, 2], [3, 0], [4, 2], [5, 0]] },
+      { title: "11 · Mi", chords: ["E7"], melody: [[4, 2], [4, 0], [5, 2], [6, 3]] },
+      { title: "12 · Volta", chords: ["B7"], melody: [[4, 4], [4, 2], [5, 2], [6, 0]] },
+    ],
+  ),
+  beginnerSong(
+    {
+      id: "ligados-no-blues",
+      title: "Ligados no blues",
+      artist: "Composição didática Notas no Bolso",
+      key: "Mi",
+      arrangement: "Hammer-on e pull-off em 12 compassos",
+      source: "https://www.justinguitar.com/modules/essential-blues-lead-guitar",
+      youtube: bluesBackingTrack,
+      recording: "Backing track em E7 · A7 · B7",
+      bpm: 64,
+      meter: "4/4",
+      level: "Fácil",
+      kind: "Blues",
+      tip: "Aqui a mão esquerda faz o som. Dedilhe só a primeira nota de cada par: no hammer-on você martela o dedo na casa seguinte da mesma corda, e no pull-off você puxa o dedo para soltar a nota de baixo. Cada par acontece sempre na mesma corda, sem tocar de novo com a mão direita. Comece bem devagar: o ligado precisa soar tão forte quanto a nota dedilhada.",
+      tuningNote: "Padrão E A D G B E · pentatônica de Mi na primeira posição.",
+    },
+    [
+      // Each pair sits on one string, so the ligature is physically playable:
+      // hammer-ons climb to the next fret, pull-offs release back to it.
+      { title: "1 · Mi", chord: "E7", events: melody(E3, [FS3, 1, "hammer"], G3, [A3, 1, "hammer"]) },
+      { title: "2 · Mi", chord: "E7", events: melody(G3, [A3, 1, "hammer"], [G3, 1, "pull"], FS3) },
+      { title: "3 · Mi", chord: "E7", events: melody(E3, [FS3, 1, "hammer"], G3, [A3, 1, "hammer"]) },
+      { title: "4 · Mi", chord: "E7", events: melody(G3, [A3, 1, "hammer"], [G3, 1, "pull"], FS3) },
+      { title: "5 · Lá", chord: "A7", events: melody(B3, [C4, 1, "hammer"], [D4, 1, "hammer"], [B3, 1, "pull"]) },
+      { title: "6 · Lá", chord: "A7", events: melody(D4, [B3, 1, "pull"], C4, [D4, 1, "hammer"]) },
+      { title: "7 · Mi", chord: "E7", events: melody(E3, [FS3, 1, "hammer"], G3, [A3, 1, "hammer"]) },
+      { title: "8 · Mi", chord: "E7", events: melody(G3, [A3, 1, "hammer"], [G3, 1, "pull"], FS3) },
+      { title: "9 · Si", chord: "B7", events: melody(E4, [F4, 1, "hammer"], [G4, 1, "hammer"], [E4, 1, "pull"]) },
+      { title: "10 · Lá", chord: "A7", events: melody(B3, [C4, 1, "hammer"], [D4, 1, "hammer"], [B3, 1, "pull"]) },
+      { title: "11 · Mi", chord: "E7", events: melody(E3, [FS3, 1, "hammer"], G3, [A3, 1, "hammer"]) },
+      { title: "12 · Volta", chord: "B7", events: melody(G4, [E4, 1, "pull"], FS3, [E3, 1, "pull"]) },
     ],
   ),
 ];

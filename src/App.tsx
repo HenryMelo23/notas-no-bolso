@@ -41,10 +41,12 @@ import { LESSONS, lessonSections, voicings } from "./lib/repertoire";
 import { ChordBox } from "./ChordBox";
 import { CURRICULUM_MODULES, type CourseModule } from "./lib/curriculum";
 import { LessonFollower, type FollowResult } from "./lib/lessonFollower";
+import { MIN_CHORD_RATIO, chordMidis } from "./lib/chordStep";
 import { useTuner } from "./hooks/useTuner";
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { TuningCoach } from "./lib/tuningCoach";
+import { TUNING_PRESETS, stringName, tuningById } from "./lib/tunings";
 
 type View = "practice" | "library" | "tuner" | "modules";
 type Session = FollowResult & { index: number; complete: boolean };
@@ -144,7 +146,15 @@ export function App() {
   const [help, setHelp] = useState<"tab" | "lesson" | "audio" | null>(null);
   const [device, setDevice] = useState("");
   const [reference, setReference] = useState(440);
-  const [offset, setOffset] = useState(0);
+  // One choice covers both ideas: which pitches the six strings are tuned to,
+  // and whether the whole instrument is shifted. `offset` stays derived from it,
+  // so every cents calculation below is unchanged.
+  const [tuningId, setTuningId] = useState("standard");
+  const activeTuning = useMemo(() => tuningById(tuningId), [tuningId]);
+  const offset = activeTuning.centsOffset;
+  // The library's studies are written for standard tuning, so anything else is
+  // for checking the instrument, not for practising against the tablature.
+  const isStandardTuning = activeTuning.id === "standard";
   const guide = useRef(new TuningCoach());
   const [tuning, setTuning] = useState(() => guide.current.snapshot());
   const [autoTuning, setAutoTuning] = useState(true);
@@ -160,6 +170,8 @@ export function App() {
   const demoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const follower = useRef(new LessonFollower());
   const consumedSample = useRef(0);
+  // One strum may only be spent once, however many frames still hear it ring.
+  const strumOnset = useRef<number | undefined>(undefined);
   const runToken = useRef(0);
   const tuner = useTuner();
   const lesson = LESSONS.find((l) => l.id === lessonId)!;
@@ -191,7 +203,8 @@ export function App() {
     ? 100
     : ((session.index - range.start) / total) * 100;
   const tuningFrequency =
-    midiFrequency(STRINGS[tuningString - 1], reference) * 2 ** (offset / 1200);
+    midiFrequency(activeTuning.strings[tuningString - 1], reference) *
+    2 ** (offset / 1200);
   const fresh =
     tuner.pitch &&
     tuner.pitch.clarity >= 0.70 &&
@@ -373,6 +386,7 @@ export function App() {
     const ready = tuner.isListening || (await tuner.start(device));
     if (ready && runToken.current === token) {
       follower.current.reset(tuner.practiceOnset);
+      strumOnset.current = tuner.practiceOnset;
       publish({ ...sessionRef.current, feedback: "waiting", midi: null });
       setRunning(true);
     }
@@ -456,16 +470,41 @@ export function App() {
       return;
     const before = sessionRef.current;
     const currentTabNote = lesson.notes[before.index];
-    const isChordStep = lesson.kind === "Acordes" || (lesson.kind !== "Dedilhado" && Boolean(currentTabNote?.beats && currentTabNote?.beats >= 2));
-    const result = follower.current.push(
-      tuner.practicePitch,
-      noteMidi(currentTabNote),
-      tuner.at,
-      reference,
-      tuner.practiceOnset,
-      currentTabNote?.chord,
-      isChordStep,
-    );
+    // Only a real chord lesson accepts any chord tone or octave. A long melody
+    // note is still one pitch: accepting its octave let an overtone of a ringing
+    // string satisfy the step, which read as the same note being counted twice.
+    const isChordStep = lesson.kind === "Acordes";
+    // A chord step is meant to be strummed, so the whole shape is verified at
+    // once against the samples. Arpeggiating it still works: the follower below
+    // handles one note at a time.
+    const expected = isChordStep ? chordMidis(currentTabNote?.chord) : [];
+    const coverage =
+      expected.length > 1 && tuner.measureChord
+        ? tuner.measureChord(expected, reference)
+        : null;
+    const strummed =
+      coverage !== null &&
+      coverage.ratio >= MIN_CHORD_RATIO &&
+      Boolean(tuner.practiceOnset) &&
+      tuner.practiceOnset !== strumOnset.current;
+    const result: FollowResult = strummed
+      ? { advance: true, feedback: "correct", midi: expected[0], cents: 0 }
+      : follower.current.push(
+          tuner.practicePitch,
+          noteMidi(currentTabNote),
+          tuner.at,
+          reference,
+          tuner.practiceOnset,
+          currentTabNote?.chord,
+          isChordStep,
+          currentTabNote?.technique,
+        );
+    if (strummed) {
+      strumOnset.current = tuner.practiceOnset;
+      // The follower measured single notes up to here; realign it so the
+      // ringing chord is not read as the next step's pluck.
+      follower.current.reset(tuner.practiceOnset);
+    }
     const reachedEnd = result.advance && before.index === range.end;
     const complete = reachedEnd && !loop;
     const index =
@@ -516,6 +555,7 @@ export function App() {
       autoTuning,
       reference,
       offset,
+      activeTuning.strings,
     );
     setTuning((old) =>
       old.string === next.string &&
@@ -533,6 +573,7 @@ export function App() {
     autoTuning,
     reference,
     offset,
+    activeTuning,
   ]);
 
   const feedback = session.complete
@@ -1058,11 +1099,11 @@ export function App() {
                 <Guitar size={24} />
                 <div>
                   <strong>
-                    {checked.length === 6 && offset === 0
+                    {checked.length === 6 && isStandardTuning
                       ? "Seis cordas conferidas."
                       : "Seu violão está afinado?"}
                   </strong>
-                  <p>Padrão Mi · Lá · Ré · Sol · Si · Mi</p>
+                  <p>{activeTuning.hint}</p>
                 </div>
                 <button className="text-button" onClick={() => go("tuner")}>
                   Conferir <ArrowRight size={17} />
@@ -1334,14 +1375,18 @@ export function App() {
                       }}
                     >
                       <small>{s}ª</small>
-                      <b>{pitchLabel(STRINGS[s - 1]).slice(0, -1)}</b>
+                      <b>
+                        {pitchLabel(activeTuning.strings[s - 1]).slice(0, -1)}
+                      </b>
                       {checked.includes(s) ? <Check size={14} /> : <span />}
                     </button>
                   ))}
                 </div>
                 <div className={`tuner-note ${centered ? "tuned" : ""}`}>
-                  <span>{STRING_NAMES[tuningString - 1]}</span>
-                  <strong>{pitchLabel(STRINGS[tuningString - 1])}</strong>
+                  <span>{stringName(activeTuning, tuningString)}</span>
+                  <strong>
+                    {pitchLabel(activeTuning.strings[tuningString - 1])}
+                  </strong>
                   <span>{tuningFrequency.toFixed(2)} Hz · alvo</span>
                 </div>
                 <div className="tuning-meter">
@@ -1368,9 +1413,9 @@ export function App() {
                   <strong>{tuningMessage}</strong>
                   <p>
                     {tuning.complete
-                      ? offset === 0
+                      ? isStandardTuning
                         ? "Seu violão está pronto para praticar em afinação padrão."
-                        : "Seis cordas conferidas na referência escolhida."
+                        : "Seis cordas conferidas na afinação escolhida."
                       : tuning.waitingNext
                         ? "A corda anterior está conferida. Pode deixá-la soar enquanto prepara a próxima."
                         : !fresh
@@ -1423,11 +1468,11 @@ export function App() {
                 {tuning.complete && (
                 <div className="tuning-complete">
                   <p>
-                    {offset === 0
+                    {isStandardTuning
                         ? `O mascote escolheu ${tuningRecommendation.title} para você testar agora.`
                         : "Conferência concluída. Para os estudos da biblioteca, use a afinação padrão."}
                   </p>
-                  {offset === 0 && (
+                  {isStandardTuning && (
                     <button
                       className="secondary"
                       onClick={() => selectLesson(tuningRecommendation.id)}
@@ -1451,7 +1496,7 @@ export function App() {
                       {tuning.complete
                         ? `Tudo afinado! ${tuningRecommendation.title} espera por você.`
                         : tuningCelebration
-                          ? `Boa! ${STRING_NAMES[lastCheckedString - 1]} está no ponto.`
+                          ? `Boa! ${stringName(activeTuning, lastCheckedString)} está no ponto.`
                           : tuning.waitingNext
                             ? `Pode deixar soar. Agora é a ${tuningString}ª corda.`
                             : !tuner.isListening
@@ -1502,19 +1547,21 @@ export function App() {
                     <label>
                       Afinação{" "}
                       <select
-                        value={offset}
+                        value={tuningId}
                         onChange={(e) => {
-                          setOffset(Number(e.target.value));
+                          setTuningId(e.target.value);
                           setTuning(guide.current.reset());
                         }}
                       >
-                        <option value={0}>Padrão</option>
-                        <option value={-50}>1/4 de tom abaixo</option>
-                        <option value={-100}>1/2 tom abaixo</option>
-                        <option value={-200}>1 tom abaixo</option>
+                        {TUNING_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.name}
+                          </option>
+                        ))}
                       </select>
                     </label>
-                    {offset !== 0 && (
+                    <p>{activeTuning.hint}</p>
+                    {!isStandardTuning && (
                       <p>
                         Os estudos da biblioteca pedem afinação padrão. Volte a
                         Padrão antes de praticar.
@@ -1524,7 +1571,7 @@ export function App() {
                       className="text-button"
                       onClick={() => {
                         setReference(440);
-                        setOffset(0);
+                        setTuningId("standard");
                         setTuning(guide.current.reset());
                       }}
                     >

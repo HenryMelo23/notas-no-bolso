@@ -7,6 +7,10 @@ export const FINGERS = [
   "Anelar",
   "Mínimo",
 ];
+// A hammer-on, pull-off or slide is sounded by the fretting hand over a string
+// that is already ringing; a bend reaches its pitch by gliding. The follower
+// needs to know which, because none of them produce a new pluck.
+export type Technique = "hammer" | "pull" | "slide" | "bend";
 export type TabNote = {
   string: number;
   fret: number;
@@ -14,6 +18,7 @@ export type TabNote = {
   chord: string;
   bar: number;
   beats?: number;
+  technique?: Technique;
 };
 export type BluesLesson = {
   id: string;

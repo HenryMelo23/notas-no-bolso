@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   BEGINNER_SONGS,
   BLUES_SONGS,
+  CHORD_SONGS,
   LESSONS,
   SONGS,
   lessonSections,
@@ -12,7 +13,8 @@ import { detectPitch } from "./pitch";
 describe("repertoire integrity", () => {
   it("has contiguous, selectable sections and playable finger positions for all nine songs", () => {
     expect(SONGS).toHaveLength(9);
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(22);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
+    expect(LESSONS).toHaveLength(25);
     for (const lesson of SONGS) {
       expect(lesson.youtube).toMatch(
         /^https:\/\/www.youtube.com\/watch\?v=[\w-]{11}$/,
@@ -38,7 +40,14 @@ describe("repertoire integrity", () => {
   });
   it("starts with five recognizable beginner melodies and keeps their rhythm data", () => {
     expect(BEGINNER_SONGS).toHaveLength(5);
-    expect(LESSONS.slice(0, BEGINNER_SONGS.length)).toEqual(BEGINNER_SONGS);
+    // The chord studies open the library, so the melodies follow them; they
+    // must still sit together and in order.
+    expect(
+      LESSONS.slice(
+        CHORD_SONGS.length,
+        CHORD_SONGS.length + BEGINNER_SONGS.length,
+      ),
+    ).toEqual(BEGINNER_SONGS);
     for (const lesson of BEGINNER_SONGS) {
       expect(["Primeiros passos", "Fácil"]).toContain(lesson.level);
       expect(lesson.kind).toBe("Melodia");
@@ -52,7 +61,7 @@ describe("repertoire integrity", () => {
     }
   });
   it("teaches the blues as complete musical forms instead of isolated notes", () => {
-    expect(BLUES_SONGS).toHaveLength(3);
+    expect(BLUES_SONGS).toHaveLength(5);
     for (const lesson of BLUES_SONGS) {
       expect(lesson.kind).toBe("Blues");
       expect(lesson.bpm).toBeGreaterThan(0);
@@ -70,6 +79,26 @@ describe("repertoire integrity", () => {
         /volta|turnaround/,
       );
     }
+  });
+  it("writes every ligature on the same string as the note it comes from", () => {
+    const study = BLUES_SONGS.find((l) => l.id === "ligados-no-blues");
+    expect(study).toBeTruthy();
+    const ligatures = study!.notes.filter((note) => note.technique);
+    expect(ligatures.length).toBeGreaterThan(20);
+    study!.notes.forEach((note, index) => {
+      if (!note.technique) return;
+      const from = study!.notes[index - 1];
+      // A hammer-on or pull-off is sounded by the fretting hand on a string
+      // that is already ringing, so it cannot cross to another string.
+      expect(from, `nota ${index}`).toBeTruthy();
+      expect(note.string, `nota ${index}`).toBe(from.string);
+      if (note.technique === "hammer")
+        expect(note.fret, `nota ${index}`).toBeGreaterThan(from.fret);
+      if (note.technique === "pull")
+        expect(note.fret, `nota ${index}`).toBeLessThan(from.fret);
+    });
+    // The study teaches ligatures, so the first note of each pair is plucked.
+    expect(ligatures.length).toBeLessThan(study!.notes.length);
   });
   it("detects all repertoire pitches including the high B in the King introduction", () => {
     for (const sampleRate of [44100, 48000]) {

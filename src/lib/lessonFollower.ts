@@ -1,5 +1,5 @@
 import type { PitchResult } from "./pitch";
-import { midiFrequency } from "./blues";
+import { midiFrequency, type Technique } from "./blues";
 import { chordToneNames } from "./chords";
 
 export type Feedback =
@@ -12,6 +12,13 @@ export type FollowResult = {
 };
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+// A hammer-on, pull-off or slide sounds a new note without a new pluck, and a
+// bend arrives by gliding. These steps therefore may advance while the detector
+// still reports the onset that started the phrase.
+const LEGATO: Technique[] = ["hammer", "pull", "slide", "bend"];
+export const isLegato = (technique?: Technique) =>
+  technique !== undefined && LEGATO.includes(technique);
 
 // Only new audio observations enter this state machine. Rendering and animation never advance a lesson.
 export class LessonFollower {
@@ -46,6 +53,7 @@ export class LessonFollower {
     onset?: number,
     chord?: string,
     isChordStep = false,
+    technique?: Technique,
   ): FollowResult {
     const result = (
       feedback: Feedback,
@@ -53,9 +61,13 @@ export class LessonFollower {
       cents = 0,
       advance = false,
     ): FollowResult => ({ feedback, midi, cents, advance });
+    const legato = isLegato(technique);
     if (onset !== undefined) {
       if (!onset) return result("waiting");
-      if (onset === this.consumedOnset) return result("sustain", this.accepted);
+      // A legato step keeps listening inside the onset it was played under; the
+      // pitch itself has to change, which plain sustain cannot do.
+      if (onset === this.consumedOnset && !legato)
+        return result("sustain", this.accepted);
       if (onset !== this.onset) {
         this.onset = onset;
         this.candidate = null;
@@ -85,6 +97,11 @@ export class LessonFollower {
     const isChordMatch = tones.length > 0 && tones.includes(noteName);
     const isOctaveMatch = noteName === targetName;
     const isTargetMatch = midi === target || (isChordStep && (isOctaveMatch || isChordMatch));
+
+    // The note that started a legato phrase is still ringing underneath it.
+    // Hearing it again is sustain, never the arrival of the ligature.
+    if (legato && onset !== undefined && onset === this.consumedOnset && !isTargetMatch)
+      return result("sustain", this.accepted, cents);
 
     if (onset === undefined && attack && isTargetMatch) {
       this.rearmed = true;
@@ -117,13 +134,23 @@ export class LessonFollower {
       this.candidate = midi;
       this.candidateAt = now;
     }
+    // A ligature has no attack to mark its arrival, so it is confirmed by
+    // holding the new pitch instead of by the onset that preceded it.
     const candidateHold = isTargetMatch
-      ? (onset === undefined ? 105 : 0)
+      ? legato
+        ? 90
+        : onset === undefined
+          ? 105
+          : 0
       : 180;
     if (now - this.candidateAt < candidateHold)
       return result("listening", midi, cents);
     if (!isTargetMatch) return result("wrong", midi, cents);
-    if (Math.abs(cents) > 25 && !isChordMatch) return result("intonation", midi, cents);
+    // A bend arrives by gliding and settles under its destination more often
+    // than a fretted note does.
+    const tolerance = technique === "bend" ? 45 : 25;
+    if (Math.abs(cents) > tolerance && !isChordMatch)
+      return result("intonation", midi, cents);
     this.accepted = midi;
     this.consumedOnset = onset;
     this.acceptedAt = now;

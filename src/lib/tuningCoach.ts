@@ -47,6 +47,9 @@ export class TuningCoach {
     auto: boolean,
     reference = 440,
     offset = 0,
+    // Which six pitches the strings are being tuned to. Standard tuning is the
+    // default so that every existing caller keeps its behaviour.
+    strings: number[] = STRINGS,
   ): TuningState {
     if (this.checked.size === 6) return this.snapshot();
     if (!pitch || pitch.clarity < 0.70) {
@@ -58,7 +61,7 @@ export class TuningCoach {
       1200 *
       Math.log2(
         pitch.frequency /
-          (midiFrequency(STRINGS[s - 1], reference) * 2 ** (offset / 1200)),
+          (midiFrequency(strings[s - 1], reference) * 2 ** (offset / 1200)),
       );
     if (this.previous !== null && Math.abs(centsFor(this.previous)) < 120) {
       this.centeredAt = null;
