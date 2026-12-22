@@ -165,6 +165,60 @@ describe("blues audio smoke", () => {
         expect(noteMidi(note)).toBe(STRINGS[note.string - 1] + note.fret);
       }
   });
+  const tone = (midi: number, cents = 0) => ({
+    frequency: midiFrequency(midi) * 2 ** (cents / 1200),
+    rms: 0.1,
+    clarity: 0.9,
+  });
+  // Counting advances is what matters: the frames after an accepted note
+  // legitimately report sustain, so the last result of a loop is not the verdict.
+  const feed = (
+    follower: LessonFollower,
+    pitch: { frequency: number; rms: number; clarity: number },
+    target: number,
+    from: number,
+    frames: number,
+    technique?: "hammer" | "pull" | "slide" | "bend",
+  ) => {
+    let advances = 0;
+    for (let i = 0; i < frames; i++) {
+      const result = follower.push(
+        pitch, target, from + i * 50, 440, 1, undefined, false, technique,
+      );
+      if (result.advance) advances++;
+    }
+    return advances;
+  };
+  it("advances a hammer-on inside the onset that plucked the string", () => {
+    // One pluck of A2 (45), then a hammer-on to B2 (47) with no second pluck.
+    const plain = new LessonFollower();
+    expect(feed(plain, tone(45), 45, 0, 4)).toBe(1);
+    // Undeclared, the same ringing onset cannot advance the next step.
+    expect(feed(plain, tone(47), 47, 300, 6)).toBe(0);
+    const hammer = new LessonFollower();
+    expect(feed(hammer, tone(45), 45, 0, 4)).toBe(1);
+    expect(feed(hammer, tone(47), 47, 300, 6, "hammer")).toBe(1);
+  });
+  it("treats the still-ringing origin note of a ligature as sustain", () => {
+    const follower = new LessonFollower();
+    expect(feed(follower, tone(45), 45, 0, 4)).toBe(1);
+    const result = follower.push(
+      tone(45), 47, 300, 440, 1, undefined, false, "hammer",
+    );
+    expect(result.advance).toBe(false);
+    expect(result.feedback).toBe("sustain");
+  });
+  it("accepts a bend that settles under its destination but not a fretted note", () => {
+    const bend = new LessonFollower();
+    expect(feed(bend, tone(45), 45, 0, 4)).toBe(1);
+    expect(feed(bend, tone(47, -35), 47, 300, 6, "bend")).toBe(1);
+    // The same 35-cent deviation on an ordinary fretted note is out of tune.
+    const fretted = new LessonFollower();
+    expect(feed(fretted, tone(47, -35), 47, 0, 6)).toBe(0);
+    expect(
+      fretted.push(tone(47, -35), 47, 300, 440, 1).feedback,
+    ).toBe("intonation");
+  });
   it("accepts any valid chord tone or octave when a chord is specified", () => {
     const follower = new LessonFollower();
     // Target is C4 (MIDI 60), chord is "C" (tones: C, E, G).

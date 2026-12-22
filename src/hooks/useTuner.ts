@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { calculateRms, detectPitch, type PitchResult } from "../lib/pitch";
 import { PitchStabilizer, type StablePitchResult } from "../lib/pitchStability";
 import { PracticeDetector } from "../lib/practiceDetector";
+import { chordCoverage } from "../lib/chordDetector";
 
 export function microphoneError(error: unknown) {
   const name = error instanceof Error ? error.name : "UnknownError";
@@ -40,6 +41,10 @@ export function useTuner() {
   const context = useRef<AudioContext | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const frame = useRef(0);
+  // A strummed chord has to be measured against the samples themselves; one
+  // winning pitch cannot describe six strings sounding together.
+  const samples = useRef(new Float32Array(0));
+  const sampleRateRef = useRef(0);
   const generation = useRef(0);
   const pending = useRef(false);
   const isStarting = useCallback(() => pending.current, []);
@@ -128,6 +133,10 @@ export function useTuner() {
           if (now - lastAt >= 1000 / 30) {
             lastAt = now;
             analyser.getFloatTimeDomainData(buffer);
+            if (samples.current.length !== buffer.length)
+              samples.current = new Float32Array(buffer.length);
+            samples.current.set(buffer);
+            sampleRateRef.current = audio.sampleRate;
             const rawPitch = detectPitch(buffer, audio.sampleRate);
             const practice = practiceDetector.process(
               buffer,
@@ -178,6 +187,11 @@ export function useTuner() {
     },
     [stop],
   );
+  const measureChord = useCallback(
+    (midis: number[], reference = 440) =>
+      chordCoverage(samples.current, sampleRateRef.current, midis, reference),
+    [],
+  );
   useEffect(() => stop, [stop]);
-  return { ...state, devices, start, stop, isStarting };
+  return { ...state, devices, start, stop, isStarting, measureChord };
 }

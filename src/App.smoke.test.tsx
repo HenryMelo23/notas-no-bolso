@@ -125,6 +125,9 @@ describe("mounted application audio smoke", () => {
       app.container.querySelectorAll(".wrong-string").length,
     ).toBeGreaterThan(0);
     expect(screen.getByText(`1 / ${beginnerTotal} notas`)).toBeTruthy();
+    // Every step of a chord study carries the same placeholder pitch, so the
+    // next one is only reachable by articulating again, not by holding the note.
+    feed(null, 4);
     feed(secondMidi);
     expect(screen.getByText(`2 / ${beginnerTotal} notas`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pausar" }));
